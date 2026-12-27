@@ -1,0 +1,6 @@
+{
+  "name": "AI Islam",
+  "description": "Fast Islamic AI assistant with Al-Maktaba Al-Shamela library context, multilingual RTL support including Pashto, image analysis, voice input, voice call mode, and Firebase sync.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

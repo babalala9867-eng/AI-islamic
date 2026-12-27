@@ -1,0 +1,179 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Reusable Helpers ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidUserSettings(data, userId) {
+      return data.userId is string &&
+        data.userId == userId &&
+        data.languageCode is string && data.languageCode.size() >= 2 && data.languageCode.size() <= 12 &&
+        data.themeMode in ['SYSTEM', 'LIGHT', 'DARK'] &&
+        data.accentPalette in ['EMERALD', 'ROYAL_BLUE', 'WARM_GOLD', 'BURGUNDY', 'TEAL', 'SLATE'] &&
+        data.fontScale is number && data.fontScale >= 0.8 && data.fontScale <= 1.5 &&
+        data.madhhab in ['GENERAL', 'HANAFI', 'SHAFI', 'MALIKI', 'HANBALI'] &&
+        data.responseStyle in ['CONCISE', 'BALANCED', 'SCHOLARLY'] &&
+        data.includeArabicSources is bool &&
+        data.streamingEnabled is bool &&
+        data.autoSpeakReplies is bool &&
+        data.speechRate is number && data.speechRate >= 0.5 && data.speechRate <= 2.0 &&
+        data.selectedShamelaBooks is list && data.selectedShamelaBooks.size() <= 30 &&
+        (data.selectedShamelaBooks.size() == 0 || data.selectedShamelaBooks[0] is string) &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidConversation(data, userId) {
+      return data.userId is string &&
+        data.userId == userId &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+        data.category is string && data.category.size() <= 40 &&
+        data.messageCount is int && data.messageCount >= 0 && data.messageCount <= 10000 &&
+        data.lastMessagePreview is string && data.lastMessagePreview.size() <= 240 &&
+        data.pinnedFlag is bool &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidChatMessage(data, userId, conversationId) {
+      return data.userId is string &&
+        data.userId == userId &&
+        data.conversationId is string &&
+        data.conversationId == conversationId &&
+        data.role in ['USER', 'ASSISTANT'] &&
+        data.text is string && data.text.size() >= 1 && data.text.size() <= 24000 &&
+        data.attachedImageFlag is bool &&
+        data.sources is list && data.sources.size() <= 15 &&
+        (data.sources.size() == 0 || data.sources[0] is string) &&
+        data.bookmarkedFlag is bool &&
+        data.modelUsed is string && data.modelUsed.size() <= 80 &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    // --- User Preferences ---
+    match /users/{userId}/preferences/{prefId} {
+      allow get: if isOwner(userId) && isValidId(prefId);
+      allow list: if isOwner(userId);
+
+      allow create: if isOwner(userId) &&
+        isValidId(prefId) &&
+        incoming().keys().hasAll([
+          'userId', 'languageCode', 'themeMode', 'accentPalette', 'fontScale',
+          'madhhab', 'responseStyle', 'includeArabicSources', 'streamingEnabled',
+          'autoSpeakReplies', 'speechRate', 'selectedShamelaBooks', 'createdAt', 'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'userId', 'languageCode', 'themeMode', 'accentPalette', 'fontScale',
+          'madhhab', 'responseStyle', 'includeArabicSources', 'streamingEnabled',
+          'autoSpeakReplies', 'speechRate', 'selectedShamelaBooks', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidUserSettings(incoming(), userId);
+
+      allow update: if isOwner(userId) &&
+        isValidId(prefId) &&
+        isValidUserSettings(incoming(), userId) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'languageCode', 'themeMode', 'accentPalette', 'fontScale',
+          'madhhab', 'responseStyle', 'includeArabicSources', 'streamingEnabled',
+          'autoSpeakReplies', 'speechRate', 'selectedShamelaBooks', 'updatedAt'
+        ]);
+
+      allow delete: if isOwner(userId) && isValidId(prefId);
+    }
+
+    // --- Conversations ---
+    match /users/{userId}/conversations/{conversationId} {
+      allow get: if isOwner(userId) && isValidId(conversationId);
+      allow list: if isOwner(userId);
+
+      allow create: if isOwner(userId) &&
+        isValidId(conversationId) &&
+        incoming().keys().hasAll([
+          'userId', 'title', 'category', 'messageCount',
+          'lastMessagePreview', 'pinnedFlag', 'createdAt', 'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'userId', 'title', 'category', 'messageCount',
+          'lastMessagePreview', 'pinnedFlag', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidConversation(incoming(), userId);
+
+      allow update: if isOwner(userId) &&
+        isValidId(conversationId) &&
+        isValidConversation(incoming(), userId) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        (
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'title', 'category', 'messageCount', 'lastMessagePreview', 'pinnedFlag', 'updatedAt'
+          ])
+        );
+
+      allow delete: if isOwner(userId) && isValidId(conversationId);
+
+      // --- Messages inside Conversation ---
+      match /messages/{messageId} {
+        allow get: if isOwner(userId) && isValidId(conversationId) && isValidId(messageId);
+        allow list: if isOwner(userId) && isValidId(conversationId);
+
+        allow create: if isOwner(userId) &&
+          isValidId(conversationId) &&
+          isValidId(messageId) &&
+          incoming().keys().hasAll([
+            'userId', 'conversationId', 'role', 'text',
+            'attachedImageFlag', 'sources', 'bookmarkedFlag',
+            'modelUsed', 'createdAt', 'updatedAt'
+          ]) &&
+          incoming().keys().hasOnly([
+            'userId', 'conversationId', 'role', 'text',
+            'attachedImageFlag', 'sources', 'bookmarkedFlag',
+            'modelUsed', 'createdAt', 'updatedAt'
+          ]) &&
+          isValidChatMessage(incoming(), userId, conversationId);
+
+        allow update: if isOwner(userId) &&
+          isValidId(conversationId) &&
+          isValidId(messageId) &&
+          isValidChatMessage(incoming(), userId, conversationId) &&
+          incoming().userId == existing().userId &&
+          incoming().conversationId == existing().conversationId &&
+          incoming().role == existing().role &&
+          incoming().createdAt == existing().createdAt &&
+          (
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'text', 'sources', 'bookmarkedFlag', 'modelUsed', 'updatedAt'
+            ])
+          );
+
+        allow delete: if isOwner(userId) && isValidId(conversationId) && isValidId(messageId);
+      }
+    }
+  }
+}

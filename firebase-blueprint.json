@@ -1,0 +1,74 @@
+{
+  "entities": {
+    "UserSettings": {
+      "title": "UserSettings",
+      "description": "Cloud-synced preferences for AI Islam including language, theme, voice settings, madhhab, and active Al-Maktaba Al-Shamela library books.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID of the owner." },
+        "languageCode": { "type": "string", "description": "Selected app and AI response language code (default: en)." },
+        "themeMode": { "type": "string", "enum": ["SYSTEM", "LIGHT", "DARK"] },
+        "accentPalette": { "type": "string", "enum": ["EMERALD", "ROYAL_BLUE", "WARM_GOLD", "BURGUNDY", "TEAL", "SLATE"] },
+        "fontScale": { "type": "number", "description": "Typography scale multiplier between 0.85 and 1.4." },
+        "madhhab": { "type": "string", "enum": ["GENERAL", "HANAFI", "SHAFI", "MALIKI", "HANBALI"] },
+        "responseStyle": { "type": "string", "enum": ["CONCISE", "BALANCED", "SCHOLARLY"] },
+        "includeArabicSources": { "type": "boolean" },
+        "streamingEnabled": { "type": "boolean" },
+        "autoSpeakReplies": { "type": "boolean" },
+        "speechRate": { "type": "number", "description": "TTS speech rate between 0.5 and 2.0." },
+        "selectedShamelaBooks": { "type": "array", "description": "Bounded list (max 30) of active Shamela reference book IDs." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." }
+      },
+      "required": ["userId", "languageCode", "themeMode", "accentPalette", "fontScale", "madhhab", "responseStyle", "includeArabicSources", "streamingEnabled", "autoSpeakReplies", "speechRate", "selectedShamelaBooks", "createdAt", "updatedAt"]
+    },
+    "Conversation": {
+      "title": "Conversation",
+      "description": "A single Islamic Q&A chat session owned by the authenticated user.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "title": { "type": "string" },
+        "category": { "type": "string" },
+        "messageCount": { "type": "integer" },
+        "lastMessagePreview": { "type": "string" },
+        "pinnedFlag": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." }
+      },
+      "required": ["userId", "title", "category", "messageCount", "lastMessagePreview", "pinnedFlag", "createdAt", "updatedAt"]
+    },
+    "ChatMessage": {
+      "title": "ChatMessage",
+      "description": "A single user or assistant message inside a conversation.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "conversationId": { "type": "string" },
+        "role": { "type": "string", "enum": ["USER", "ASSISTANT"] },
+        "text": { "type": "string" },
+        "attachedImageFlag": { "type": "boolean" },
+        "sources": { "type": "array", "description": "Bounded list (max 15) of Shamela/Quran/Hadith references." },
+        "bookmarkedFlag": { "type": "boolean" },
+        "modelUsed": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." }
+      },
+      "required": ["userId", "conversationId", "role", "text", "attachedImageFlag", "sources", "bookmarkedFlag", "modelUsed", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/preferences/{prefId}": {
+      "schema": { "$ref": "#/entities/UserSettings" },
+      "description": "Per-user AI Islam preferences (singleton doc id: settings)."
+    },
+    "/users/{userId}/conversations/{conversationId}": {
+      "schema": { "$ref": "#/entities/Conversation" },
+      "description": "Per-user Islamic chat conversations."
+    },
+    "/users/{userId}/conversations/{conversationId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/ChatMessage" },
+      "description": "Messages belonging to a user's conversation."
+    }
+  }
+}
