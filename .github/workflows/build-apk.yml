@@ -157,11 +157,39 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+      - name: Align and sign APK with v1+v2+v3
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          ZIPALIGN="$(find "$SDK_ROOT/build-tools" -name zipalign -type f | sort -V | tail -n 1)"
+          APKSIGNER="$(find "$SDK_ROOT/build-tools" -name apksigner -type f | sort -V | tail -n 1)"
+          echo "Using zipalign: $ZIPALIGN"
+          echo "Using apksigner: $APKSIGNER"
+
+          "$ZIPALIGN" -f -P 16 4 app/build/outputs/apk/debug/app-debug.apk /tmp/ai-islam-aligned.apk
+          "$APKSIGNER" sign \
+            --ks debug.keystore \
+            --ks-pass pass:android \
+            --ks-key-alias androiddebugkey \
+            --key-pass pass:android \
+            --min-sdk-version 21 \
+            --v1-signing-enabled true \
+            --v2-signing-enabled true \
+            --v3-signing-enabled true \
+            --out AI-Islam.apk \
+            /tmp/ai-islam-aligned.apk
+
+          "$APKSIGNER" verify --verbose --min-sdk-version 21 AI-Islam.apk | head -n 12
+          "$ZIPALIGN" -c -P 16 4 AI-Islam.apk
+          cp AI-Islam.apk app/build/outputs/apk/debug/app-debug.apk
+          ls -lh AI-Islam.apk
+
       - name: Upload AI Islam APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: AI-Islam-APK
-          path: app/build/outputs/apk/debug/app-debug.apk
+          path: AI-Islam.apk
           if-no-files-found: error
           retention-days: 30
 
@@ -172,11 +200,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -e
-          cp app/build/outputs/apk/debug/app-debug.apk AI-Islam.apk
           if gh release view latest >/dev/null 2>&1; then
             gh release upload latest AI-Islam.apk --clobber
           else
             gh release create latest AI-Islam.apk \
               --title "AI Islam Latest APK" \
-              --notes "Direct APK download (no ZIP extraction needed)."
+              --notes "Direct APK download signed with v1+v2+v3 (no ZIP extraction needed)."
           fi
