@@ -9,6 +9,8 @@ jobs:
   build-debug-apk:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    permissions:
+      contents: write
 
     steps:
       - name: Checkout repository
@@ -162,3 +164,19 @@ jobs:
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 30
+
+      - name: Publish direct AI-Islam.apk to Releases
+        continue-on-error: true
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -e
+          cp app/build/outputs/apk/debug/app-debug.apk AI-Islam.apk
+          if gh release view latest >/dev/null 2>&1; then
+            gh release upload latest AI-Islam.apk --clobber
+          else
+            gh release create latest AI-Islam.apk \
+              --title "AI Islam Latest APK" \
+              --notes "Direct APK download (no ZIP extraction needed)."
+          fi
